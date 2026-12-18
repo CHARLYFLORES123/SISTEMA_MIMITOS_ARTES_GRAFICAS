@@ -282,47 +282,46 @@ router.post("/", canManage, async (req: AuthRequest, res) => {
     }
 
     const reservation = await db.transaction(async (tx) => {
-      let targetSessionId = cashRegisterSessionId ?? null;
-
-      if (!targetSessionId && roundedDeposit > 0) {
+      let targetSessionId: number | null = null;
+      if (roundedDeposit > 0) {
         const targetDate = currentBusinessDate();
-        // 1. Try finding open session for this user for target date
-        let [openSession] = await tx.select({ id: cashRegisterSessionsTable.id })
-          .from(cashRegisterSessionsTable)
-          .where(and(
-            eq(cashRegisterSessionsTable.userId, req.userId!),
-            eq(cashRegisterSessionsTable.businessDate, targetDate),
-            eq(cashRegisterSessionsTable.status, "open"),
-          ))
-          .limit(1);
+        const openSessionConditions = [
+          eq(cashRegisterSessionsTable.businessDate, targetDate),
+          eq(cashRegisterSessionsTable.status, "open"),
+        ];
+        let openSession: { id: number } | undefined;
 
-        // 2. If not found by date, find latest open session for this user
+        if (cashRegisterSessionId) {
+          [openSession] = await tx.select({ id: cashRegisterSessionsTable.id })
+            .from(cashRegisterSessionsTable)
+            .where(and(
+              eq(cashRegisterSessionsTable.id, cashRegisterSessionId),
+              eq(cashRegisterSessionsTable.userId, req.userId!),
+              ...openSessionConditions,
+            ))
+            .limit(1);
+        }
+
         if (!openSession) {
           [openSession] = await tx.select({ id: cashRegisterSessionsTable.id })
             .from(cashRegisterSessionsTable)
             .where(and(
               eq(cashRegisterSessionsTable.userId, req.userId!),
-              eq(cashRegisterSessionsTable.status, "open"),
+              ...openSessionConditions,
             ))
             .orderBy(sql`${cashRegisterSessionsTable.id} DESC`)
             .limit(1);
         }
 
-        // 3. If still not found (e.g. role is diseñador), find any open session in the system for this date
-        if (!openSession) {
+        if (!openSession && req.userRole === "diseñador") {
           [openSession] = await tx.select({ id: cashRegisterSessionsTable.id })
             .from(cashRegisterSessionsTable)
-            .where(and(
-              eq(cashRegisterSessionsTable.businessDate, targetDate),
-              eq(cashRegisterSessionsTable.status, "open"),
-            ))
+            .where(and(...openSessionConditions))
             .orderBy(sql`${cashRegisterSessionsTable.id} DESC`)
             .limit(1);
         }
 
-        if (openSession) {
-          targetSessionId = openSession.id;
-        }
+        targetSessionId = openSession?.id ?? null;
       }
 
       const [created] = await tx.insert(reservationsTable).values({
