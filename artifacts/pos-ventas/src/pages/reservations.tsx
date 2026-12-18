@@ -842,7 +842,7 @@ export default function Reservations() {
                         setProductOpenIndex(open ? index : null);
                         if (!open) setProductSearch("");
                       }}
-                    >
+                    > 
                       <PopoverTrigger asChild>
                         <Button
                           type="button"
