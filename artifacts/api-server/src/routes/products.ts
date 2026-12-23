@@ -1,11 +1,53 @@
 import { Router } from "express";
 import { db, productsTable, categoriesTable, brandsTable, suppliersTable, inventoryDocumentItemsTable } from "@workspace/db";
-import { eq, ilike, and, lte, or, sql } from "drizzle-orm";
+import { eq, ilike, and, lte, or, sql, asc, desc } from "drizzle-orm";
 import { CreateProductBody } from "@workspace/api-zod";
 import { verifyToken, requireRoles, requireAdmin, AuthRequest } from "../middlewares/auth";
 import { auditLog } from "../lib/audit";
 
 const router = Router();
+
+router.get("/catalog", async (req, res) => {
+  try {
+    const [products, categories] = await Promise.all([
+      db
+        .select({
+          id: productsTable.id,
+          name: productsTable.name,
+          description: productsTable.description,
+          salePrice: productsTable.salePrice,
+          promotionalPrice: productsTable.promotionalPrice,
+          inStock: productsTable.stock,
+          categoryId: productsTable.categoryId,
+          categoryName: categoriesTable.name,
+          imageUrl: productsTable.imageUrl,
+          imageUrls: productsTable.imageUrls,
+        })
+        .from(productsTable)
+        .leftJoin(categoriesTable, eq(productsTable.categoryId, categoriesTable.id))
+        .orderBy(desc(productsTable.createdAt), asc(productsTable.name)),
+      db
+        .select({ id: categoriesTable.id, name: categoriesTable.name })
+        .from(categoriesTable)
+        .orderBy(asc(categoriesTable.name)),
+    ]);
+
+    res.json({
+      products: products.map((product) => ({
+        ...product,
+        salePrice: Number(product.salePrice),
+        promotionalPrice: product.promotionalPrice == null ? null : Number(product.promotionalPrice),
+        inStock: product.inStock > 0,
+        imageUrl: product.imageUrls?.[0] ?? product.imageUrl ?? null,
+      })),
+      categories,
+    });
+  } catch (err) {
+    req.log.error({ err }, "GetPublicProductCatalog error");
+    res.status(500).json({ message: "Error interno" });
+  }
+});
+
 router.use(verifyToken);
 
 const canWrite = requireRoles(["admin", "inventario"]);

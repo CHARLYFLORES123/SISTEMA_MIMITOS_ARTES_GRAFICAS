@@ -349,6 +349,21 @@ paths:
               schema:
                 $ref: "#/components/schemas/Product"
 
+  /products/catalog:
+    get:
+      operationId: getPublicProductCatalog
+      tags: [products]
+      summary: Get public product catalog for the storefront
+      responses:
+        "200":
+          description: Public products and categories
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicProductCatalog"
+        "500":
+          description: Catalog unavailable
+
   /products/{id}:
     get:
       operationId: getProductById
@@ -1547,6 +1562,51 @@ components:
         createdAt:
           type: string
       required: [id, name, entryDate, purchasePrice, salePrice, profitMargin, stock, minStock, imageUrls, createdAt]
+
+    PublicProductCatalog:
+      type: object
+      properties:
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicCatalogProduct"
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicCatalogCategory"
+      required: [products, categories]
+
+    PublicCatalogProduct:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: [string, "null"]
+        salePrice:
+          type: number
+        promotionalPrice:
+          type: [number, "null"]
+        inStock:
+          type: boolean
+        categoryId:
+          type: [integer, "null"]
+        categoryName:
+          type: [string, "null"]
+        imageUrl:
+          type: [string, "null"]
+      required: [id, name, salePrice, inStock]
+
+    PublicCatalogCategory:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required: [id, name]
 
     CreateProductBody:
       type: object
